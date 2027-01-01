@@ -1,0 +1,111 @@
+.mantine-datatable-scroll-area {
+  flex: 1 1 100%;
+  /* Allow the scroll area to shrink below its content height, so that tables constrained
+     only by `maxHeight` (without a fixed `height`) become scrollable instead of clipping rows */
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.mantine-datatable-scroll-area-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* Independent resizing changes the total table width, so the wrappers must follow it */
+.mantine-datatable-independent-resize-locked {
+  width: fit-content;
+  max-width: 100%;
+
+  .mantine-datatable-scroll-area {
+    width: fit-content;
+    max-width: 100%;
+  }
+
+  .mantine-datatable-scroll-area-viewport > div {
+    min-width: max-content;
+  }
+}
+
+.mantine-datatable-scroll-area-corner {
+  background: transparent;
+}
+
+.mantine-datatable-scroll-area-thumb {
+  z-index: 5;
+}
+
+.mantine-datatable-scroll-area-scrollbar {
+  z-index: 5;
+  &[data-state='visible'] {
+    background: transparent;
+  }
+  div::before {
+    pointer-events: none;
+  }
+}
+
+.mantine-datatable-scroll-area-shadow {
+  position: absolute;
+  pointer-events: none;
+  transition: opacity 0.2s;
+}
+
+.mantine-datatable-scroll-area-top-shadow {
+  z-index: 5;
+  left: 0;
+  right: 0;
+  height: calc(var(--mantine-spacing-xs) / 2);
+  background: var(--mantine-datatable-shadow-background-top);
+  top: var(--mantine-datatable-header-height);
+  opacity: var(--mantine-datatable-top-shadow-opacity);
+}
+
+.mantine-datatable-scroll-area-left-shadow {
+  z-index: 5;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  width: var(--mantine-spacing-xs);
+  background: var(--mantine-datatable-shadow-background-left);
+  opacity: var(--mantine-datatable-left-shadow-opacity);
+
+  @mixin rtl {
+    left: auto;
+    right: 0;
+    background: var(--mantine-datatable-shadow-background-right);
+    opacity: var(--mantine-datatable-right-shadow-opacity);
+  }
+}
+
+.mantine-datatable-scroll-area-right-shadow {
+  z-index: 5;
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: calc(var(--mantine-spacing-xs) / 2);
+  background: var(--mantine-datatable-shadow-background-right);
+  opacity: var(--mantine-datatable-right-shadow-opacity);
+
+  @mixin rtl {
+    right: auto;
+    left: 0;
+    background: var(--mantine-datatable-shadow-background-left);
+    opacity: var(--mantine-datatable-left-shadow-opacity);
+  }
+}
+
+/* For horizontal scrolling and expanded rows */
+.mantine-datatable-scroll-area-shadow-behind {
+  z-index: 0;
+}
+
+.mantine-datatable-scroll-area-bottom-shadow {
+  z-index: 5;
+  left: 0;
+  right: 0;
+  height: calc(var(--mantine-spacing-xs) / 2);
+  background: var(--mantine-datatable-shadow-background-bottom);
+  bottom: var(--mantine-datatable-footer-height);
+  opacity: var(--mantine-datatable-bottom-shadow-opacity);
+}

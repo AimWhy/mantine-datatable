@@ -1,279 +1,244 @@
-import { Box, MantineSize, Table, createStyles, packSx, type MantineTheme } from '@mantine/core';
-import { useElementSize, useMergedRef } from '@mantine/hooks';
+import { Box, type CheckboxProps, type MantineSize, rem, Table, useProps } from '@mantine/core';
+import { useMergedRef } from '@mantine/hooks';
+import clsx from 'clsx';
+import { type JSX, type RefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
+import { getTableCssVariables } from './cssVariables';
+import { DataTableColumnsProvider } from './DataTableDragToggleProvider';
+import { DataTableEmptyRow } from './DataTableEmptyRow';
+import { DataTableEmptyState } from './DataTableEmptyState';
+import { DataTableFooter } from './DataTableFooter';
+import { DataTableHeader } from './DataTableHeader';
+import { DataTableLoader } from './DataTableLoader';
+import { DataTablePagination } from './DataTablePagination';
+import { DataTableRow } from './DataTableRow';
+import { DataTableScrollArea } from './DataTableScrollArea';
 import {
-  useCallback,
-  useMemo,
-  useState,
-  type CSSProperties,
-  type ChangeEventHandler,
-  type Key,
-  type MouseEventHandler,
-} from 'react';
-import DataTableEmptyRow from './DataTableEmptyRow';
-import DataTableEmptyState from './DataTableEmptyState';
-import DataTableFooter from './DataTableFooter';
-import DataTableHeader from './DataTableHeader';
-import DataTableLoader from './DataTableLoader';
-import DataTablePagination from './DataTablePagination';
-import DataTableRow from './DataTableRow';
-import DataTableRowMenu from './DataTableRowMenu';
-import DataTableRowMenuDivider from './DataTableRowMenuDivider';
-import DataTableRowMenuItem from './DataTableRowMenuItem';
-import DataTableScrollArea from './DataTableScrollArea';
-import { useLastSelectionChangeIndex, useRowContextMenu, useRowExpansion } from './hooks';
-import type { DataTableProps } from './types';
-import { differenceBy, getRecordId, humanize, uniqBy, useIsomorphicLayoutEffect } from './utils';
+  useDataTableColumns,
+  useDataTableInjectCssVariables,
+  useDataTablePinnedColumns,
+  useLastSelectionChangeIndex,
+  useRowExpansion,
+} from './hooks';
+import type { DataTableColumn, DataTableProps } from './types';
+import { TEXT_SELECTION_DISABLED } from './utilityClasses';
+import { differenceBy, flattenColumns, getRecordId, uniqBy } from './utils';
 
-const EMPTY_OBJECT = {};
+// Mirrors Mantine's `--checkbox-size-*` values (Checkbox.module.css).
+const CHECKBOX_SIZE: Record<MantineSize, number> = { xs: 16, sm: 20, md: 24, lg: 30, xl: 36 };
 
-const useStyles = createStyles(
-  (
-    theme,
-    {
-      borderColor,
-      rowBorderColor,
-    }: {
-      borderColor: string | ((theme: MantineTheme) => string);
-      rowBorderColor: string | ((theme: MantineTheme) => string);
-    }
-  ) => {
-    const borderColorValue = typeof borderColor === 'function' ? borderColor(theme) : borderColor;
-    const rowBorderColorValue = typeof rowBorderColor === 'function' ? rowBorderColor(theme) : rowBorderColor;
+function getCheckboxWidth(size: CheckboxProps['size']): number | undefined {
+  if (size === undefined) return undefined;
+  if (typeof size === 'number') return size;
+  return CHECKBOX_SIZE[size as MantineSize];
+}
 
-    return {
-      root: {
-        position: 'relative',
-        display: 'flex',
-        flexDirection: 'column',
-        overflow: 'hidden',
-        tr: {
-          backgroundColor: theme.colorScheme === 'dark' ? theme.colors.dark[7] : theme.white,
-        },
-        '&&': {
-          'thead tr th': {
-            borderBottomColor: borderColorValue,
-          },
-          'tbody tr td': {
-            borderTopColor: rowBorderColorValue,
-          },
-        },
-      },
-      lastRowBorderBottomVisible: {
-        'tbody tr:last-of-type td': {
-          borderBottom: `1px solid ${rowBorderColorValue}`,
-        },
-      },
-      textSelectionDisabled: {
-        userSelect: 'none',
-      },
-      table: {
-        borderCollapse: 'separate',
-        borderSpacing: 0,
-      },
-      tableWithBorder: {
-        border: `1px solid ${borderColorValue}`,
-      },
-      tableWithColumnBorders: {
-        '&&': {
-          'th, td': {
-            ':not(:first-of-type)': {
-              borderLeft: `1px solid ${rowBorderColorValue}`,
-            },
-          },
-        },
-      },
-      tableWithColumnBordersAndSelectableRecords: {
-        thead: {
-          'tr + tr': {
-            th: {
-              borderLeft: `1px solid ${rowBorderColorValue}`,
-            },
-          },
-        },
-      },
-      verticalAlignmentTop: {
-        td: {
-          verticalAlign: 'top',
-        },
-      },
-      verticalAlignmentBottom: {
-        td: {
-          verticalAlign: 'bottom',
-        },
-      },
-    };
-  }
-);
-
-export default function DataTable<T>({
-  withBorder,
-  borderRadius,
-  borderColor = (theme) => (theme.colorScheme === 'dark' ? theme.colors.dark[4] : theme.colors.gray[3]),
-  rowBorderColor = (theme) =>
-    theme.fn.rgba(theme.colorScheme === 'dark' ? theme.colors.dark[4] : theme.colors.gray[3], 0.65),
-  withColumnBorders,
-  textSelectionDisabled,
-  height = '100%',
-  minHeight,
-  shadow,
-  verticalAlignment = 'center',
-  fetching,
-  columns,
-  groups,
-  defaultColumnRender,
-  idAccessor = 'id',
-  records,
-  selectedRecords,
-  onSelectedRecordsChange,
-  isRecordSelectable,
-  allRecordsSelectionCheckboxProps = { 'aria-label': 'Select all records' },
-  getRecordSelectionCheckboxProps = (_, index) => ({ 'aria-label': `Select record ${index + 1}` }),
-  sortStatus,
-  sortIcons,
-  onSortStatusChange,
-  horizontalSpacing,
-  page,
-  onPageChange,
-  totalRecords,
-  recordsPerPage,
-  onRecordsPerPageChange,
-  recordsPerPageOptions,
-  recordsPerPageLabel = 'Records per page',
-  paginationColor,
-  paginationSize = 'sm',
-  paginationText = ({ from, to, totalRecords }) => `${from} - ${to} / ${totalRecords}`,
-  paginationWrapBreakpoint = 'sm',
-  getPaginationControlProps = (control) => {
-    if (control === 'previous') {
-      return { 'aria-label': 'Previous page' };
-    } else if (control === 'next') {
-      return { 'aria-label': 'Next page' };
-    }
-    return {};
-  },
-  loaderBackgroundBlur,
-  customLoader,
-  loaderSize,
-  loaderVariant,
-  loaderColor,
-  loadingText = '...',
-  emptyState,
-  noRecordsText = 'No records',
-  noRecordsIcon,
-  striped,
-  noHeader: withoutHeader,
-  onRowClick,
-  onCellClick,
-  onScrollToTop,
-  onScrollToBottom,
-  onScrollToLeft,
-  onScrollToRight,
-  rowContextMenu,
-  rowExpansion,
-  rowClassName,
-  rowStyle,
-  rowSx,
-  customRowAttributes,
-  scrollViewportRef: scrollViewportRefProp,
-  scrollAreaProps,
-  bodyRef,
-  m,
-  my,
-  mx,
-  mt,
-  mb,
-  ml,
-  mr,
-  sx,
-  className,
-  classNames,
-  style,
-  styles,
-  ...otherProps
-}: DataTableProps<T>) {
+export function DataTable<T>(props: DataTableProps<T>): JSX.Element {
+  // Like Mantine components, read default props from the theme (`theme.components.DataTable.defaultProps`)
   const {
-    ref: scrollViewportRef,
-    width: scrollViewportWidth,
-    height: scrollViewportHeight,
-  } = useElementSize<HTMLDivElement>();
-
-  const effectiveColumns = useMemo(() => {
-    return groups?.flatMap((group) => group.columns) ?? columns!;
-  }, [columns, groups]);
-
-  const { ref: headerRef, height: headerHeight } = useElementSize<HTMLTableSectionElement>();
-  const { ref: tableRef, width: tableWidth, height: tableHeight } = useElementSize<HTMLTableElement>();
-  const { ref: footerRef, height: footerHeight } = useElementSize<HTMLTableSectionElement>();
-  const { ref: paginationRef, height: paginationHeight } = useElementSize<HTMLDivElement>();
-
-  const [scrolledToTop, setScrolledToTop] = useState(true);
-  const [scrolledToBottom, setScrolledToBottom] = useState(true);
-  const [scrolledToLeft, setScrolledToLeft] = useState(true);
-  const [scrolledToRight, setScrolledToRight] = useState(true);
-
-  const { rowContextMenuInfo, setRowContextMenuInfo } = useRowContextMenu<T>(fetching);
-  const rowExpansionInfo = useRowExpansion<T>({ rowExpansion, records, idAccessor });
-
-  const handleScrollPositionChange = useCallback(() => {
-    if (!fetching && rowContextMenu) {
-      setRowContextMenuInfo(null);
-    }
-
-    if (fetching || tableHeight <= scrollViewportHeight) {
-      setScrolledToTop(true);
-      setScrolledToBottom(true);
-    } else {
-      const scrollTop = scrollViewportRef.current.scrollTop;
-      const newScrolledToTop = scrollTop === 0;
-      const newScrolledToBottom = tableHeight - scrollTop - scrollViewportHeight < 1;
-      setScrolledToTop(newScrolledToTop);
-      setScrolledToBottom(newScrolledToBottom);
-      if (newScrolledToTop && newScrolledToTop !== scrolledToTop) onScrollToTop?.();
-      if (newScrolledToBottom && newScrolledToBottom !== scrolledToBottom) onScrollToBottom?.();
-    }
-
-    if (fetching || tableWidth === scrollViewportWidth) {
-      setScrolledToLeft(true);
-      setScrolledToRight(true);
-    } else {
-      const scrollLeft = scrollViewportRef.current.scrollLeft;
-      const newScrolledToLeft = scrollLeft === 0;
-      const newScrolledToRight = tableWidth - scrollLeft - scrollViewportWidth < 1;
-      setScrolledToLeft(newScrolledToLeft);
-      setScrolledToRight(newScrolledToRight);
-      if (newScrolledToLeft && newScrolledToLeft !== scrolledToLeft) onScrollToLeft?.();
-      if (newScrolledToRight && newScrolledToRight !== scrolledToRight) onScrollToRight?.();
-    }
-  }, [
+    withTableBorder,
+    borderRadius,
+    textSelectionDisabled,
+    height = '100%',
+    minHeight,
+    maxHeight,
+    shadow,
+    verticalAlign = 'center',
     fetching,
+    columns,
+    storeColumnsKey,
+    independentColumnResizing,
+    groups,
+    pinFirstColumn,
+    pinLastColumn,
+    defaultColumnProps,
+    defaultColumnRender,
+    idAccessor = 'id',
+    records,
+    selectionTrigger = 'checkbox',
+    selectedRecords,
+    onSelectedRecordsChange,
+    selectionColumnClassName,
+    selectionColumnStyle,
+    isRecordSelectable,
+    selectionCheckboxProps,
+    allRecordsSelectionCheckboxProps = { 'aria-label': 'Select all records' },
+    getRecordSelectionCheckboxProps = (_, index) => ({ 'aria-label': `Select record ${index + 1}` }),
+    sortStatus,
+    sortIcons,
+    sortLabels,
+    onSortStatusChange,
+    allowUnsort,
+    horizontalSpacing,
+    page,
+    onPageChange,
+    totalRecords,
+    recordsPerPage,
+    onRecordsPerPageChange,
+    recordsPerPageOptions,
+    recordsPerPageLabel = 'Records per page',
+    paginationWithEdges,
+    paginationWithControls,
+    paginationActiveTextColor,
+    paginationActiveBackgroundColor,
+    paginationSize = 'sm',
+    paginationText = ({ from, to, totalRecords }) => `${from} - ${to} / ${totalRecords}`,
+    paginationWrapBreakpoint = 'sm',
+    getPaginationControlProps = (control) => {
+      if (control === 'previous') {
+        return { 'aria-label': 'Previous page' };
+      } else if (control === 'next') {
+        return { 'aria-label': 'Next page' };
+      }
+      return {};
+    },
+    getPaginationItemProps,
+    renderPagination,
+    loaderBackgroundBlur,
+    customLoader,
+    loaderSize,
+    loaderType,
+    loaderColor,
+    loadingText = '...',
+    emptyState,
+    noRecordsText = 'No records',
+    noRecordsIcon,
+    highlightOnHover,
+    striped,
+    noHeader,
+    filterIcons,
+    onRowClick,
+    onRowDoubleClick,
+    onRowContextMenu,
+    onCellClick,
+    onCellDoubleClick,
+    onCellContextMenu,
+    onScroll,
+    onScrollToTop,
     onScrollToBottom,
     onScrollToLeft,
     onScrollToRight,
-    onScrollToTop,
-    rowContextMenu,
-    scrollViewportHeight,
+    c,
+    backgroundColor,
+    borderColor,
+    rowBorderColor,
+    stripedColor,
+    highlightOnHoverColor,
+    selectionColor,
+    rowColor,
+    rowBackgroundColor,
+    rowExpansion,
+    rowClassName,
+    rowStyle,
+    customRowAttributes,
     scrollViewportRef,
-    scrollViewportWidth,
-    scrolledToBottom,
-    scrolledToLeft,
-    scrolledToRight,
-    scrolledToTop,
-    setRowContextMenuInfo,
-    tableHeight,
-    tableWidth,
-  ]);
+    scrollAreaProps,
+    tableRef,
+    bodyRef,
+    m,
+    my,
+    mx,
+    mt,
+    mb,
+    ml,
+    mr,
+    className,
+    classNames,
+    style,
+    styles,
+    rowFactory,
+    tableWrapper,
+    ...otherProps
+  } = useProps<DataTableProps<T>, null>('DataTable', null, props);
 
-  useIsomorphicLayoutEffect(handleScrollPositionChange, [handleScrollPositionChange]);
+  const flatColumns = useMemo(() => {
+    const result = groups ? flattenColumns(groups) : columns!;
+    // Apply the default column props up front, so that column features relying on them
+    // (toggling, resizing, pinning...) work the same as when they're set on individual columns
+    return defaultColumnProps
+      ? result.map((column) => ({ ...defaultColumnProps, ...column }) as DataTableColumn<T>)
+      : result;
+  }, [columns, groups, defaultColumnProps]);
+
+  const { refs, onScroll: handleScrollPositionChange } = useDataTableInjectCssVariables({
+    scrollCallbacks: {
+      onScroll,
+      onScrollToTop,
+      onScrollToBottom,
+      onScrollToLeft,
+      onScrollToRight,
+    },
+    withRowBorders: otherProps.withRowBorders,
+  });
+
+  const dragToggle = useDataTableColumns({
+    key: storeColumnsKey,
+    columns: flatColumns,
+    headerRef: refs.header as RefObject<HTMLTableSectionElement | null>,
+    scrollViewportRef: refs.scrollViewport as RefObject<HTMLElement | null>,
+  });
+
+  // Use the columns enriched with order/visibility/width from the hook so
+  // resize widths actually reach the rendered <th>/<td> cells.
+  const effectiveColumns = dragToggle.effectiveColumns;
+
+  const mergedTableRef = useMergedRef(refs.table, tableRef);
+  const mergedViewportRef = useMergedRef(refs.scrollViewport, scrollViewportRef);
+  const internalBodyRef = useRef<HTMLTableSectionElement>(null);
+  const mergedBodyRef = useMergedRef(internalBodyRef, bodyRef);
+  const rowExpansionInfo = useRowExpansion<T>({ rowExpansion, records, idAccessor });
+
+  const { pinnedMap, hasLeftPinned, hasRightPinned } = useDataTablePinnedColumns({
+    columns: effectiveColumns,
+    theadRef: refs.header as RefObject<HTMLTableSectionElement | null>,
+    tbodyRef: internalBodyRef,
+    selectionColumnHeaderRef: refs.selectionColumnHeader as RefObject<HTMLTableCellElement | null>,
+    selectionVisible: !!selectedRecords,
+    pinFirstColumn,
+    pinLastColumn,
+  });
+
+  // Track when we should reset scroll due to pagination, but defer until data is rendered
+  const resetScrollPending = useRef(false);
+  const prevPageRef = useRef(page);
+  const recordsAtPageChangeRef = useRef<typeof records | undefined>(records);
 
   const handlePageChange = useCallback(
-    (page: number) => {
-      scrollViewportRef.current.scrollTo({ top: 0, left: 0 });
-      onPageChange!(page);
+    (newPage: number) => {
+      resetScrollPending.current = true;
+      recordsAtPageChangeRef.current = records;
+      onPageChange!(newPage);
     },
-    [onPageChange, scrollViewportRef]
+    [onPageChange, records]
   );
 
+  // Handle externally-driven page changes
+  useEffect(() => {
+    if (prevPageRef.current !== page) {
+      resetScrollPending.current = true;
+      recordsAtPageChangeRef.current = records;
+      prevPageRef.current = page;
+    }
+  }, [page, records]);
+
   const recordsLength = records?.length;
+
+  // Reset scroll position when changing pages (sync) or when records change (async)
+  useLayoutEffect(() => {
+    if (!resetScrollPending.current) return;
+    if (fetching) return;
+    if (records === recordsAtPageChangeRef.current) return;
+
+    const viewport = refs.scrollViewport.current;
+    if (!viewport) return;
+
+    const raf = requestAnimationFrame(() => {
+      viewport.scrollTo({ top: 0, left: 0 });
+      resetScrollPending.current = false;
+    });
+
+    return () => cancelAnimationFrame(raf);
+  }, [fetching, records, refs.scrollViewport]);
+
   const recordIds = records?.map((record) => getRecordId(record, idAccessor));
   const selectionColumnVisible = !!selectedRecords;
   const selectedRecordIds = selectedRecords?.map((record) => getRecordId(record, idAccessor));
@@ -284,16 +249,20 @@ export default function DataTable<T>({
   const selectableRecordIds = selectableRecords?.map((record) => getRecordId(record, idAccessor));
 
   const allSelectableRecordsSelected =
-    hasRecordsAndSelectedRecords && selectableRecordIds!.every((id) => selectedRecordIds.includes(id));
+    hasRecordsAndSelectedRecords &&
+    selectableRecordIds!.length > 0 &&
+    selectableRecordIds!.every((id) => selectedRecordIds.includes(id));
   const someRecordsSelected =
     hasRecordsAndSelectedRecords && selectableRecordIds!.some((id) => selectedRecordIds.includes(id));
 
   const handleHeaderSelectionChange = useCallback(() => {
-    onSelectedRecordsChange?.(
-      allSelectableRecordsSelected
-        ? selectedRecords.filter((record) => !selectableRecordIds!.includes(getRecordId(record, idAccessor)))
-        : uniqBy([...selectedRecords, ...selectableRecords!], (record) => getRecordId(record, idAccessor))
-    );
+    if (selectedRecords && onSelectedRecordsChange) {
+      onSelectedRecordsChange(
+        allSelectableRecordsSelected
+          ? selectedRecords.filter((record) => !selectableRecordIds!.includes(getRecordId(record, idAccessor)))
+          : uniqBy([...selectedRecords, ...selectableRecords!], (record) => getRecordId(record, idAccessor))
+      );
+    }
   }, [
     allSelectableRecordsSelected,
     idAccessor,
@@ -304,259 +273,264 @@ export default function DataTable<T>({
   ]);
 
   const { lastSelectionChangeIndex, setLastSelectionChangeIndex } = useLastSelectionChangeIndex(recordIds);
-  const selectionVisibleAndNotScrolledToLeft = selectionColumnVisible && !scrolledToLeft;
+  const selectorCellShadowVisible = selectionColumnVisible && !hasLeftPinned;
 
-  const { cx, classes, theme } = useStyles({ borderColor, rowBorderColor });
+  // The header and row checkboxes may be sized independently; the column has to fit the larger one.
+  const rowCheckboxWidth = getCheckboxWidth(selectionCheckboxProps?.size) ?? CHECKBOX_SIZE.sm;
+  const headerCheckboxWidth = getCheckboxWidth(allRecordsSelectionCheckboxProps?.size) ?? rowCheckboxWidth;
+  const selectionCheckboxWidth = rem(Math.max(rowCheckboxWidth, headerCheckboxWidth));
+  const selectionCheckboxCssVariables: Record<'--mantine-datatable-selection-checkbox-width', string> = {
+    '--mantine-datatable-selection-checkbox-width': selectionCheckboxWidth,
+  };
+
   const marginProperties = { m, my, mx, mt, mb, ml, mr };
-  const styleProperties = typeof styles === 'function' ? styles(theme, EMPTY_OBJECT, EMPTY_OBJECT) : styles;
+
+  const TableWrapper = useCallback(
+    ({ children }: { children: React.ReactNode }) => {
+      if (tableWrapper) return tableWrapper({ children });
+      return children;
+    },
+    [tableWrapper]
+  );
 
   return (
-    <Box
-      {...marginProperties}
-      className={cx(classes.root, { [classes.tableWithBorder]: withBorder }, className, classNames?.root)}
-      sx={[
-        (theme) => ({
-          borderRadius: theme.radius[borderRadius as MantineSize] || borderRadius,
-          boxShadow: theme.shadows[shadow as MantineSize] || shadow,
-          height,
-          minHeight,
-        }),
-        ...packSx(sx),
-      ]}
-      style={{ ...styleProperties?.root, ...style } as CSSProperties}
-    >
-      <DataTableScrollArea
-        viewportRef={useMergedRef(scrollViewportRef, scrollViewportRefProp || null)}
-        topShadowVisible={!scrolledToTop}
-        leftShadowVisible={!(selectedRecords || scrolledToLeft)}
-        rightShadowVisible={!scrolledToRight}
-        bottomShadowVisible={!scrolledToBottom}
-        headerHeight={headerHeight}
-        footerHeight={footerHeight}
-        onScrollPositionChange={handleScrollPositionChange}
-        scrollAreaProps={scrollAreaProps}
+    <DataTableColumnsProvider {...dragToggle} pinnedMap={pinnedMap}>
+      <Box
+        ref={refs.root}
+        {...marginProperties}
+        className={clsx(
+          'mantine-datatable',
+          {
+            'mantine-datatable-with-border': withTableBorder,
+            'mantine-datatable-independent-resize-locked': independentColumnResizing && dragToggle.isLocked,
+          },
+          className,
+          classNames?.root
+        )}
+        style={[
+          (theme) => ({
+            ...getTableCssVariables({
+              theme,
+              c,
+              backgroundColor,
+              borderColor,
+              rowBorderColor,
+              stripedColor,
+              highlightOnHoverColor,
+              selectionColor,
+            }),
+            borderRadius: theme.radius[borderRadius as MantineSize] || borderRadius,
+            boxShadow: theme.shadows[shadow as MantineSize] || shadow,
+            height,
+            minHeight,
+            maxHeight,
+          }),
+          style,
+          styles?.root,
+          {
+            position: 'relative',
+          },
+        ]}
       >
-        <Table
-          ref={tableRef}
-          horizontalSpacing={horizontalSpacing}
-          className={cx(classes.table, {
-            [classes.tableWithColumnBorders]: withColumnBorders,
-            [classes.lastRowBorderBottomVisible]: tableHeight < scrollViewportHeight,
-            [classes.textSelectionDisabled]: textSelectionDisabled,
-            [classes.verticalAlignmentTop]: verticalAlignment === 'top',
-            [classes.verticalAlignmentBottom]: verticalAlignment === 'bottom',
-            [classes.tableWithColumnBordersAndSelectableRecords]: selectionColumnVisible && withColumnBorders,
-          })}
-          striped={recordsLength ? striped : false}
-          {...otherProps}
+        <DataTableScrollArea
+          viewportRef={mergedViewportRef}
+          leftShadowBehind={selectionColumnVisible || hasLeftPinned}
+          rightShadowBehind={hasRightPinned}
+          onScrollPositionChange={handleScrollPositionChange}
+          scrollAreaProps={scrollAreaProps}
         >
-          {withoutHeader ? null : (
-            <DataTableHeader<T>
-              ref={headerRef}
-              className={classNames?.header}
-              style={styleProperties?.header}
-              columns={effectiveColumns}
-              groups={groups}
-              sortStatus={sortStatus}
-              sortIcons={sortIcons}
-              onSortStatusChange={onSortStatusChange}
-              selectionVisible={selectionColumnVisible}
-              selectionChecked={allSelectableRecordsSelected}
-              selectionIndeterminate={someRecordsSelected && !allSelectableRecordsSelected}
-              onSelectionChange={handleHeaderSelectionChange}
-              selectionCheckboxProps={allRecordsSelectionCheckboxProps}
-              leftShadowVisible={selectionVisibleAndNotScrolledToLeft}
-            />
-          )}
-          <tbody ref={bodyRef}>
-            {recordsLength ? (
-              records.map((record, recordIndex) => {
-                const recordId = getRecordId(record, idAccessor);
-                const isSelected = selectedRecordIds?.includes(recordId) || false;
-
-                let showContextMenuOnClick = false;
-                let showContextMenuOnRightClick = false;
-                if (rowContextMenu) {
-                  const { hidden } = rowContextMenu;
-                  if (!hidden || !(typeof hidden === 'function' ? hidden(record, recordIndex) : hidden)) {
-                    if (rowContextMenu.trigger === 'click') {
-                      showContextMenuOnClick = true;
-                    } else {
-                      showContextMenuOnRightClick = true;
-                    }
-                  }
-                }
-
-                let handleSelectionChange: ChangeEventHandler<HTMLInputElement> | undefined;
-                if (onSelectedRecordsChange) {
-                  handleSelectionChange = (e) => {
-                    if ((e.nativeEvent as PointerEvent).shiftKey && lastSelectionChangeIndex !== null) {
-                      const targetRecords = records.filter(
-                        recordIndex > lastSelectionChangeIndex
-                          ? (r, index) =>
-                              index >= lastSelectionChangeIndex &&
-                              index <= recordIndex &&
-                              (isRecordSelectable ? isRecordSelectable(r, index) : true)
-                          : (r, index) =>
-                              index >= recordIndex &&
-                              index <= lastSelectionChangeIndex &&
-                              (isRecordSelectable ? isRecordSelectable(r, index) : true)
-                      );
-                      onSelectedRecordsChange(
-                        isSelected
-                          ? differenceBy(selectedRecords, targetRecords, (r) => getRecordId(r, idAccessor))
-                          : uniqBy([...selectedRecords, ...targetRecords], (r) => getRecordId(r, idAccessor))
-                      );
-                    } else {
-                      onSelectedRecordsChange(
-                        isSelected
-                          ? selectedRecords.filter((record) => getRecordId(record, idAccessor) !== recordId)
-                          : uniqBy([...selectedRecords, record], (record) => getRecordId(record, idAccessor))
-                      );
-                    }
-                    setLastSelectionChangeIndex(recordIndex);
-                  };
-                }
-
-                let handleClick: MouseEventHandler<HTMLTableRowElement> | undefined;
-                if (showContextMenuOnClick) {
-                  handleClick = (e) => {
-                    setRowContextMenuInfo({ y: e.clientY, x: e.clientX, record, recordIndex });
-                    onRowClick?.(record, recordIndex, e);
-                  };
-                } else if (onRowClick) {
-                  handleClick = (e) => {
-                    onRowClick(record, recordIndex, e);
-                  };
-                }
-
-                let handleContextMenu: MouseEventHandler<HTMLTableRowElement> | undefined;
-                if (showContextMenuOnRightClick) {
-                  handleContextMenu = (e) => {
-                    e.preventDefault();
-                    setRowContextMenuInfo({ y: e.clientY, x: e.clientX, record, recordIndex });
-                  };
-                }
-
-                return (
-                  <DataTableRow<T>
-                    key={recordId as Key}
-                    record={record}
-                    recordIndex={recordIndex}
+          <TableWrapper>
+            <Table
+              ref={mergedTableRef}
+              horizontalSpacing={horizontalSpacing}
+              className={clsx(
+                'mantine-datatable-table',
+                {
+                  [TEXT_SELECTION_DISABLED]: textSelectionDisabled,
+                  'mantine-datatable-vertical-align-top': verticalAlign === 'top',
+                  'mantine-datatable-vertical-align-bottom': verticalAlign === 'bottom',
+                  'mantine-datatable-selection-column-visible': selectionColumnVisible,
+                  'mantine-datatable-resizable-columns': dragToggle.hasResizableColumns,
+                  'mantine-datatable-resize-locked': dragToggle.isLocked,
+                  'mantine-datatable-resizing': dragToggle.isResizing,
+                },
+                classNames?.table
+              )}
+              style={[
+                styles?.table,
+                selectionCheckboxCssVariables,
+                dragToggle.isLocked ? { tableLayout: 'fixed' } : undefined,
+                dragToggle.tableWidth != null ? { width: `${dragToggle.tableWidth}px` } : undefined,
+              ]}
+              data-striped={(recordsLength && striped) || undefined}
+              data-highlight-on-hover={highlightOnHover || undefined}
+              {...otherProps}
+            >
+              {noHeader ? null : (
+                <DataTableColumnsProvider {...dragToggle} pinnedMap={pinnedMap}>
+                  <DataTableHeader<T>
+                    ref={refs.header}
+                    selectionColumnHeaderRef={refs.selectionColumnHeader}
+                    className={classNames?.header}
+                    style={styles?.header}
                     columns={effectiveColumns}
-                    defaultColumnRender={defaultColumnRender}
+                    defaultColumnProps={defaultColumnProps}
+                    groups={groups}
+                    pinnedMap={pinnedMap}
+                    sortStatus={sortStatus}
+                    sortIcons={sortIcons}
+                    sortLabels={sortLabels}
+                    onSortStatusChange={onSortStatusChange}
+                    allowUnsort={allowUnsort}
+                    filterIcons={filterIcons}
+                    independentColumnResizing={independentColumnResizing}
+                    selectionTrigger={selectionTrigger}
                     selectionVisible={selectionColumnVisible}
-                    selectionChecked={isSelected}
-                    onSelectionChange={handleSelectionChange}
-                    isRecordSelectable={isRecordSelectable}
-                    getSelectionCheckboxProps={getRecordSelectionCheckboxProps}
-                    onClick={handleClick}
-                    onCellClick={onCellClick}
-                    onContextMenu={handleContextMenu}
-                    contextMenuVisible={
-                      rowContextMenuInfo ? getRecordId(rowContextMenuInfo.record, idAccessor) === recordId : false
-                    }
-                    expansion={rowExpansionInfo}
-                    className={rowClassName}
-                    style={rowStyle}
-                    sx={rowSx}
-                    customRowAttributes={customRowAttributes}
-                    leftShadowVisible={selectionVisibleAndNotScrolledToLeft}
+                    selectionChecked={allSelectableRecordsSelected}
+                    selectionIndeterminate={someRecordsSelected && !allSelectableRecordsSelected}
+                    onSelectionChange={handleHeaderSelectionChange}
+                    selectionCheckboxProps={{ ...selectionCheckboxProps, ...allRecordsSelectionCheckboxProps }}
+                    selectorCellShadowVisible={selectorCellShadowVisible}
+                    selectionColumnClassName={selectionColumnClassName}
+                    selectionColumnStyle={selectionColumnStyle}
+                    withColumnBorders={otherProps.withColumnBorders}
                   />
-                );
-              })
-            ) : (
-              <DataTableEmptyRow />
-            )}
-          </tbody>
-          {effectiveColumns.some((column) => column.footer) && (
-            <DataTableFooter<T>
-              ref={footerRef}
-              className={classNames?.footer}
-              style={styleProperties?.footer}
-              borderColor={borderColor}
-              columns={effectiveColumns}
-              selectionVisible={selectionColumnVisible}
-              leftShadowVisible={selectionVisibleAndNotScrolledToLeft}
-              scrollDiff={tableHeight - scrollViewportHeight}
-            />
-          )}
-        </Table>
-      </DataTableScrollArea>
-      {page && (
-        <DataTablePagination
-          ref={paginationRef}
-          className={classNames?.pagination}
-          style={styleProperties?.pagination}
-          topBorderColor={borderColor}
-          horizontalSpacing={horizontalSpacing}
-          fetching={fetching}
-          page={page}
-          onPageChange={handlePageChange}
-          totalRecords={totalRecords}
-          recordsPerPage={recordsPerPage}
-          onRecordsPerPageChange={onRecordsPerPageChange}
-          recordsPerPageOptions={recordsPerPageOptions}
-          recordsPerPageLabel={recordsPerPageLabel}
-          paginationColor={paginationColor}
-          paginationSize={paginationSize}
-          paginationText={paginationText}
-          paginationWrapBreakpoint={paginationWrapBreakpoint}
-          getPaginationControlProps={getPaginationControlProps}
-          noRecordsText={noRecordsText}
-          loadingText={loadingText}
-          recordsLength={recordsLength}
-        />
-      )}
-      <DataTableLoader
-        pt={headerHeight}
-        pb={paginationHeight}
-        fetching={fetching}
-        backgroundBlur={loaderBackgroundBlur}
-        customContent={customLoader}
-        size={loaderSize}
-        variant={loaderVariant}
-        color={loaderColor}
-      />
-      <DataTableEmptyState
-        pt={headerHeight}
-        pb={paginationHeight}
-        icon={noRecordsIcon}
-        text={noRecordsText}
-        active={!fetching && !recordsLength}
-      >
-        {emptyState}
-      </DataTableEmptyState>
-      {rowContextMenu && rowContextMenuInfo && (
-        <DataTableRowMenu
-          zIndex={rowContextMenu.zIndex}
-          borderRadius={rowContextMenu.borderRadius}
-          shadow={rowContextMenu.shadow}
-          y={rowContextMenuInfo.y}
-          x={rowContextMenuInfo.x}
-          onDestroy={() => setRowContextMenuInfo(null)}
-        >
-          {rowContextMenu
-            .items(rowContextMenuInfo.record, rowContextMenuInfo.recordIndex)
-            .map(({ divider, key, title, icon, color, hidden, disabled, onClick }) =>
-              divider ? (
-                <DataTableRowMenuDivider key={key} />
-              ) : hidden ? null : (
-                <DataTableRowMenuItem
-                  key={key}
-                  title={title ?? humanize(key)}
-                  icon={icon}
-                  color={color}
-                  disabled={disabled}
-                  onClick={() => {
-                    setRowContextMenuInfo(null);
-                    onClick();
-                  }}
+                </DataTableColumnsProvider>
+              )}
+              <tbody ref={mergedBodyRef}>
+                {recordsLength ? (
+                  records.map((record, index) => {
+                    const recordId = getRecordId(record, idAccessor);
+                    const isSelected = selectedRecordIds?.includes(recordId) || false;
+
+                    let handleSelectionChange: React.MouseEventHandler | undefined;
+
+                    if (onSelectedRecordsChange && selectedRecords) {
+                      handleSelectionChange = (e) => {
+                        if (e.nativeEvent.shiftKey && lastSelectionChangeIndex !== null) {
+                          const targetRecords = records.filter(
+                            index > lastSelectionChangeIndex
+                              ? (rec, idx) =>
+                                  idx >= lastSelectionChangeIndex &&
+                                  idx <= index &&
+                                  (isRecordSelectable ? isRecordSelectable(rec, idx) : true)
+                              : (rec, idx) =>
+                                  idx >= index &&
+                                  idx <= lastSelectionChangeIndex &&
+                                  (isRecordSelectable ? isRecordSelectable(rec, idx) : true)
+                          );
+                          onSelectedRecordsChange(
+                            isSelected
+                              ? differenceBy(selectedRecords, targetRecords, (r) => getRecordId(r, idAccessor))
+                              : uniqBy([...selectedRecords, ...targetRecords], (r) => getRecordId(r, idAccessor))
+                          );
+                        } else {
+                          onSelectedRecordsChange(
+                            isSelected
+                              ? selectedRecords.filter((rec) => getRecordId(rec, idAccessor) !== recordId)
+                              : uniqBy([...selectedRecords, record], (rec) => getRecordId(rec, idAccessor))
+                          );
+                        }
+                        setLastSelectionChangeIndex(index);
+                      };
+                    }
+
+                    return (
+                      <DataTableRow<T>
+                        key={recordId as React.Key}
+                        record={record}
+                        index={index}
+                        columns={effectiveColumns}
+                        defaultColumnProps={defaultColumnProps}
+                        pinnedMap={pinnedMap}
+                        defaultColumnRender={defaultColumnRender}
+                        selectionTrigger={selectionTrigger}
+                        selectionVisible={selectionColumnVisible}
+                        selectionChecked={isSelected}
+                        onSelectionChange={handleSelectionChange}
+                        isRecordSelectable={isRecordSelectable}
+                        selectionCheckboxProps={selectionCheckboxProps}
+                        getSelectionCheckboxProps={getRecordSelectionCheckboxProps}
+                        onClick={onRowClick}
+                        onDoubleClick={onRowDoubleClick}
+                        onCellClick={onCellClick}
+                        onCellDoubleClick={onCellDoubleClick}
+                        onContextMenu={onRowContextMenu}
+                        onCellContextMenu={onCellContextMenu}
+                        expansion={rowExpansionInfo}
+                        color={rowColor}
+                        backgroundColor={rowBackgroundColor}
+                        className={rowClassName}
+                        style={rowStyle}
+                        customAttributes={customRowAttributes}
+                        selectorCellShadowVisible={selectorCellShadowVisible}
+                        selectionColumnClassName={selectionColumnClassName}
+                        selectionColumnStyle={selectionColumnStyle}
+                        idAccessor={idAccessor as string}
+                        rowFactory={rowFactory}
+                      />
+                    );
+                  })
+                ) : (
+                  <DataTableEmptyRow />
+                )}
+              </tbody>
+
+              {effectiveColumns.some(({ footer }) => footer) && (
+                <DataTableFooter<T>
+                  ref={refs.footer}
+                  className={classNames?.footer}
+                  style={styles?.footer}
+                  columns={effectiveColumns}
+                  defaultColumnProps={defaultColumnProps}
+                  pinnedMap={pinnedMap}
+                  selectionVisible={selectionColumnVisible}
+                  selectorCellShadowVisible={selectorCellShadowVisible}
                 />
-              )
-            )}
-        </DataTableRowMenu>
-      )}
-    </Box>
+              )}
+            </Table>
+          </TableWrapper>
+        </DataTableScrollArea>
+        {!!(page && recordsLength) && (
+          <DataTablePagination
+            className={classNames?.pagination}
+            style={styles?.pagination}
+            horizontalSpacing={horizontalSpacing}
+            fetching={fetching}
+            page={page}
+            onPageChange={handlePageChange}
+            totalRecords={totalRecords}
+            recordsPerPage={recordsPerPage}
+            onRecordsPerPageChange={onRecordsPerPageChange}
+            recordsPerPageOptions={recordsPerPageOptions}
+            recordsPerPageLabel={recordsPerPageLabel}
+            paginationWithEdges={paginationWithEdges}
+            paginationWithControls={paginationWithControls}
+            paginationActiveTextColor={paginationActiveTextColor}
+            paginationActiveBackgroundColor={paginationActiveBackgroundColor}
+            paginationSize={paginationSize}
+            paginationText={paginationText}
+            paginationWrapBreakpoint={paginationWrapBreakpoint}
+            getPaginationControlProps={getPaginationControlProps}
+            getPaginationItemProps={getPaginationItemProps}
+            noRecordsText={noRecordsText}
+            loadingText={loadingText}
+            recordsLength={recordsLength}
+            renderPagination={renderPagination}
+          />
+        )}
+        <DataTableLoader
+          fetching={fetching}
+          backgroundBlur={loaderBackgroundBlur}
+          customContent={customLoader}
+          size={loaderSize}
+          type={loaderType}
+          color={loaderColor}
+        />
+        <DataTableEmptyState icon={noRecordsIcon} text={noRecordsText} active={!fetching && !recordsLength}>
+          {emptyState}
+        </DataTableEmptyState>
+      </Box>
+    </DataTableColumnsProvider>
   );
 }

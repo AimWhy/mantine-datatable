@@ -1,72 +1,66 @@
-import { Checkbox, createStyles, px } from '@mantine/core';
-
-const useStyles = createStyles((theme) => {
-  const shadowGradientAlpha = theme.colorScheme === 'dark' ? 0.5 : 0.05;
-  return {
-    root: {
-      position: 'sticky',
-      width: 0,
-      left: 0,
-      background: 'inherit',
-      '&::after': {
-        content: '""',
-        position: 'absolute',
-        top: 0,
-        right: -px(theme.spacing.sm),
-        bottom: 0,
-        borderLeft: `1px solid ${theme.colorScheme === 'dark' ? theme.colors.dark[4] : theme.colors.gray[3]}`,
-        width: theme.spacing.sm,
-        background: `linear-gradient(to right, ${theme.fn.rgba(theme.black, shadowGradientAlpha)}, ${theme.fn.rgba(
-          theme.black,
-          0
-        )}), linear-gradient(to right, ${theme.fn.rgba(theme.black, shadowGradientAlpha)}, ${theme.fn.rgba(
-          theme.black,
-          0
-        )} 30%)`,
-        pointerEvents: 'none',
-        opacity: 0,
-        transition: 'opacity .15s ease',
-      },
-    },
-    shadowVisible: {
-      '&::after': {
-        opacity: 1,
-      },
-    },
-    checkboxInput: {
-      cursor: 'pointer',
-    },
-  };
-});
+import type { MantineStyleProp } from '@mantine/core';
+import { Checkbox, type CheckboxProps, TableTh } from '@mantine/core';
+import clsx from 'clsx';
+import type { JSX } from 'react';
+import { forwardClickToCheckbox } from './forwardClickToCheckbox';
+import type { DataTableSelectionTrigger } from './types';
+import { POINTER_CURSOR } from './utilityClasses';
 
 type DataTableHeaderSelectorCellProps = {
+  className: string | undefined;
+  style: MantineStyleProp | undefined;
+  trigger: DataTableSelectionTrigger;
   shadowVisible: boolean;
   checked: boolean;
   indeterminate: boolean;
-  checkboxProps: Record<string, unknown>;
+  checkboxProps: CheckboxProps;
   onChange: (() => void) | undefined;
-  rowSpan?: number;
+  rowSpan: number | undefined;
+  ref: React.Ref<HTMLTableCellElement>;
 };
 
-export default function DataTableHeaderSelectorCell({
+export function DataTableHeaderSelectorCell({
+  className,
+  style,
+  trigger,
   shadowVisible,
   checked,
   indeterminate,
   checkboxProps,
   onChange,
   rowSpan,
-}: DataTableHeaderSelectorCellProps) {
-  const { cx, classes } = useStyles();
+  ref,
+}: DataTableHeaderSelectorCellProps): JSX.Element {
+  const enabled = !checkboxProps.disabled;
+
   return (
-    <th className={cx(classes.root, { [classes.shadowVisible]: shadowVisible })} rowSpan={rowSpan}>
+    <TableTh
+      ref={ref}
+      className={clsx(
+        'mantine-datatable-header-selector-cell',
+        { [POINTER_CURSOR]: trigger === 'cell' && enabled },
+        className
+      )}
+      style={style}
+      rowSpan={rowSpan}
+      data-shadow-visible={shadowVisible || undefined}
+      data-accessor="__selection__"
+      onClick={
+        trigger === 'cell' && enabled
+          ? (e) => {
+              if (!forwardClickToCheckbox(e)) onChange?.();
+            }
+          : undefined
+      }
+    >
       <Checkbox
-        classNames={{ input: classes.checkboxInput }}
+        classNames={enabled ? { input: POINTER_CURSOR } : undefined}
         checked={checked}
         indeterminate={indeterminate}
-        disabled={!onChange}
         onChange={onChange}
         {...checkboxProps}
+        disabled={!(onChange || checkboxProps.onChange) || checkboxProps.disabled}
       />
-    </th>
+    </TableTh>
   );
 }

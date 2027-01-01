@@ -1,0 +1,46 @@
+.mantine-datatable-header-selector-cell {
+  position: sticky;
+  z-index: 1;
+  box-sizing: content-box;
+  width: var(--mantine-datatable-selection-checkbox-width);
+  min-width: var(--mantine-datatable-selection-checkbox-width);
+  max-width: var(--mantine-datatable-selection-checkbox-width);
+  left: 0;
+  text-align: center;
+  padding: var(--table-vertical-spacing) var(--table-horizontal-spacing, var(--mantine-spacing-xs));
+
+  @mixin rtl {
+    left: auto;
+    right: 0;
+  }
+
+  &::after {
+    content: '';
+    position: absolute;
+    top: 0;
+    right: calc(-1 * var(--table-horizontal-spacing, var(--mantine-spacing-xs)));
+    bottom: rem(-1px);
+    border-left: 1px solid var(--mantine-datatable-row-border-color);
+    width: var(--table-horizontal-spacing, var(--mantine-spacing-xs));
+    background: var(--mantine-datatable-shadow-background-left);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.2s;
+
+    @mixin rtl {
+      right: auto;
+      left: calc(-1 * var(--table-horizontal-spacing, var(--mantine-spacing-xs)));
+      border-left: 0;
+      border-right: 1px solid var(--mantine-datatable-row-border-color);
+      background: var(--mantine-datatable-shadow-background-right);
+    }
+  }
+
+  &[data-shadow-visible]::after {
+    opacity: var(--mantine-datatable-left-shadow-opacity);
+
+    @mixin rtl {
+      opacity: var(--mantine-datatable-right-shadow-opacity);
+    }
+  }
+}

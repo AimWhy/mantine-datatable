@@ -1,55 +1,58 @@
-import { Box, createStyles, type MantineTheme, type Sx } from '@mantine/core';
-import type { CSSProperties, ReactNode } from 'react';
+import { type MantineStyleProp, type MantineTheme, TableTh } from '@mantine/core';
+import clsx from 'clsx';
+import type { JSX } from 'react';
+import type { PinnedColumnInfo } from './hooks';
+import { useMediaQueryStringOrFunction } from './hooks';
 import type { DataTableColumn } from './types';
-import { useMediaQueryStringOrFunction } from './utils';
-
-const useStyles = createStyles({
-  noWrap: {
-    whiteSpace: 'nowrap',
-  },
-  ellipsis: {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  },
-});
+import { ELLIPSIS, NOWRAP, TEXT_ALIGN_CENTER, TEXT_ALIGN_LEFT, TEXT_ALIGN_RIGHT } from './utilityClasses';
+import { getColumnWidthStyle } from './utils';
 
 type DataTableFooterCellProps<T> = {
-  className?: string;
-  sx?: Sx;
-  style?: CSSProperties;
+  className: string | undefined;
+  style: MantineStyleProp | undefined;
+  pinnedInfo: PinnedColumnInfo | undefined;
   visibleMediaQuery: string | ((theme: MantineTheme) => string) | undefined;
-  title: ReactNode | undefined;
-} & Pick<DataTableColumn<T>, 'noWrap' | 'ellipsis' | 'textAlignment' | 'width'>;
+  title: React.ReactNode | undefined;
+} & Pick<DataTableColumn<T>, 'noWrap' | 'ellipsis' | 'textAlign' | 'width' | 'maxWidth'>;
 
-export default function DataTableFooterCell<T>({
+export function DataTableFooterCell<T>({
   className,
-  sx,
   style,
+  pinnedInfo,
   visibleMediaQuery,
   title,
   noWrap,
   ellipsis,
-  textAlignment,
+  textAlign,
   width,
-}: DataTableFooterCellProps<T>) {
-  const { cx, classes } = useStyles();
+  maxWidth,
+}: DataTableFooterCellProps<T>): JSX.Element | null {
   if (!useMediaQueryStringOrFunction(visibleMediaQuery)) return null;
   return (
-    <Box
-      component="th"
-      className={cx({ [classes.noWrap]: noWrap || ellipsis, [classes.ellipsis]: ellipsis }, className)}
-      sx={[
+    <TableTh
+      data-pinned={pinnedInfo?.position}
+      data-pinned-shadow={pinnedInfo?.isBoundary ? pinnedInfo.position : undefined}
+      className={clsx(
         {
-          '&&': { textAlign: textAlignment },
-          width,
-          minWidth: width,
-          maxWidth: width,
+          [NOWRAP]: noWrap || ellipsis,
+          [ELLIPSIS]: ellipsis,
+          [TEXT_ALIGN_LEFT]: textAlign === 'left',
+          [TEXT_ALIGN_CENTER]: textAlign === 'center',
+          [TEXT_ALIGN_RIGHT]: textAlign === 'right',
         },
-        sx,
+        className
+      )}
+      style={[
+        getColumnWidthStyle(width, maxWidth, true, !!(noWrap || ellipsis)),
+        style,
+        pinnedInfo && {
+          position: 'sticky',
+          [pinnedInfo.position]: pinnedInfo.offset,
+          overflow: 'visible',
+        },
       ]}
-      style={style}
     >
       {title}
-    </Box>
+    </TableTh>
   );
 }

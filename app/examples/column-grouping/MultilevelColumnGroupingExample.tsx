@@ -1,0 +1,93 @@
+'use client';
+
+import { DataTable } from '__PACKAGE__';
+import { employees } from '~/data';
+
+export function MultilevelColumnGroupingExample() {
+  return (
+    <DataTable
+      withTableBorder
+      withColumnBorders
+      records={employees.slice(0, 10)}
+      groups={[
+        {
+          id: 'personal-info',
+          title: 'Personal Information',
+          groups: [
+            {
+              id: 'name-group',
+              title: 'Name',
+              columns: [
+                {
+                  accessor: 'firstName',
+                  title: 'First Name',
+                  width: 120,
+                },
+                {
+                  accessor: 'lastName',
+                  title: 'Last Name',
+                  width: 120,
+                },
+              ],
+            },
+            {
+              id: 'demographics',
+              title: 'Demographics',
+              columns: [
+                {
+                  accessor: 'sex',
+                  title: 'Gender',
+                  width: 80,
+                },
+                {
+                  accessor: 'birthDate',
+                  title: 'Birth Date',
+                  width: 120,
+                  render: ({ birthDate }) => new Date(birthDate).toLocaleDateString(),
+                },
+              ],
+            },
+          ],
+        },
+        {
+          // 👇 a group with columns can sit next to groups with nested groups;
+          //    its header will span the extra header rows
+          id: 'contact-info',
+          title: 'Contact Information',
+          columns: [
+            {
+              accessor: 'email',
+              title: 'Email Address',
+              width: 250,
+              ellipsis: true,
+            },
+          ],
+        },
+        {
+          id: 'work-info',
+          title: 'Work Information',
+          groups: [
+            {
+              id: 'identifiers',
+              title: 'IDs',
+              columns: [
+                {
+                  accessor: 'id',
+                  title: 'Employee ID',
+                  width: 100,
+                  ellipsis: true,
+                },
+                {
+                  accessor: 'department.id',
+                  title: 'Department ID',
+                  width: 100,
+                  ellipsis: true,
+                },
+              ],
+            },
+          ],
+        },
+      ]}
+    />
+  );
+}

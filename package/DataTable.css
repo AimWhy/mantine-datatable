@@ -1,0 +1,221 @@
+.mantine-datatable {
+  --mantine-datatable-color: var(
+    light-dark(--mantine-datatable-color-light, --mantine-datatable-color-dark),
+    var(--mantine-color-text)
+  );
+  --mantine-datatable-background-color: var(
+    light-dark(--mantine-datatable-background-color-light, --mantine-datatable-background-color-dark),
+    var(--mantine-color-body)
+  );
+  --mantine-datatable-border-color: var(
+    light-dark(--mantine-datatable-border-color-light, --mantine-datatable-border-color-dark),
+    light-dark(var(--mantine-color-gray-3), var(--mantine-color-dark-4))
+  );
+  --mantine-datatable-row-border-color: var(
+    light-dark(--mantine-datatable-row-border-color-light, --mantine-datatable-row-border-color-dark),
+    var(--mantine-datatable-border-color)
+  );
+  --mantine-datatable-striped-color: var(
+    light-dark(--mantine-datatable-striped-color-light, --mantine-datatable-striped-color-dark),
+    light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))
+  );
+  --mantine-datatable-highlight-on-hover-color: var(
+    light-dark(--mantine-datatable-highlight-on-hover-color-light, --mantine-datatable-highlight-on-hover-color-dark),
+    light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5))
+  );
+  --mantine-datatable-selection-color: var(
+    light-dark(--mantine-datatable-selection-color-light, --mantine-datatable-selection-color-dark),
+    var(--mantine-primary-color-light)
+  );
+  --mantine-datatable-shadow-background-top:
+    linear-gradient(rgba(0, 0, 0, light-dark(0.05, 0.25)), rgba(0, 0, 0, 0)),
+    linear-gradient(rgba(0, 0, 0, light-dark(0.05, 0.25)) 30%, rgba(0, 0, 0, 0));
+  --mantine-datatable-shadow-background-right:
+    linear-gradient(to left, rgba(0, 0, 0, light-dark(0.05, 0.25)), rgba(0, 0, 0, 0)),
+    linear-gradient(to left, rgba(0, 0, 0, light-dark(0.05, 0.25)), rgba(0, 0, 0, 0) 30%);
+  --mantine-datatable-shadow-background-bottom:
+    linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, light-dark(0.05, 0.25))),
+    linear-gradient(rgba(0, 0, 0, 0) 30%, rgba(0, 0, 0, light-dark(0.05, 0.25)));
+  --mantine-datatable-shadow-background-left:
+    linear-gradient(to right, rgba(0, 0, 0, light-dark(0.05, 0.25)), rgba(0, 0, 0, 0)),
+    linear-gradient(to right, rgba(0, 0, 0, light-dark(0.05, 0.25)), rgba(0, 0, 0, 0) 30%);
+
+  --mantine-datatable-header-height: 0;
+  --mantine-datatable-footer-height: 0;
+  --mantine-datatable-selection-checkbox-width: calc(1.25rem * var(--mantine-scale));
+  --mantine-datatable-selection-column-width: 0;
+  --mantine-datatable-top-shadow-opacity: 0;
+  --mantine-datatable-left-shadow-opacity: 0;
+  --mantine-datatable-bottom-shadow-opacity: 0;
+  --mantine-datatable-right-shadow-opacity: 0;
+  --mantine-datatable-footer-position: sticky;
+  --mantine-datatable-footer-bottom: 0;
+  --mantine-datatable-last-row-border-bottom: unset;
+
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  color: var(--mantine-datatable-color);
+  background: var(--mantine-datatable-background-color);
+
+  th,
+  td {
+    border-left: 0;
+  }
+
+  @mixin rtl {
+    th,
+    td {
+      border-left: 0;
+      border-right: 0;
+    }
+
+    /* In RTL, add border-right to all cells except the first (which is at the table edge) */
+    th:not(:first-of-type),
+    td:not(:first-of-type) {
+      border-right: 1px solid var(--mantine-datatable-row-border-color);
+    }
+  }
+}
+
+.mantine-datatable-with-border {
+  border: rem(1px) solid var(--mantine-datatable-border-color);
+}
+
+/* Resizable columns stay in `table-layout: auto` so declarative widths
+   (including `width: '0%'` on the actions column) keep working as intended.
+   Pixel widths are locked at drag-start by the resize handle, and
+   `overflow: hidden` on the th creates a block formatting context that
+   makes the browser honor those pixel widths precisely. */
+.mantine-datatable-resizable-columns th {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Allow overflow for pinned cells so the ::after shadow pseudo-element is not clipped. */
+.mantine-datatable-resizable-columns th[data-pinned-shadow] {
+  overflow: visible;
+}
+
+/* The selection column is exactly as wide as its checkbox. `content-box` lets
+   the table's horizontal spacing (cell padding) and the optional column border
+   add up on top, instead of reducing the space available to the checkbox. */
+.mantine-datatable th[data-accessor='__selection__'],
+.mantine-datatable td[data-accessor='__selection__'] {
+  box-sizing: content-box;
+  width: var(--mantine-datatable-selection-checkbox-width) !important;
+  min-width: var(--mantine-datatable-selection-checkbox-width) !important;
+  max-width: var(--mantine-datatable-selection-checkbox-width) !important;
+}
+
+.mantine-datatable-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  color: inherit;
+  background: var(--mantine-datatable-background-color);
+
+  th,
+  td {
+    border-color: var(--mantine-datatable-row-border-color);
+  }
+
+  thead,
+  tbody,
+  tfoot,
+  thead tr,
+  tfoot tr,
+  th,
+  td {
+    background: inherit;
+  }
+
+  /* :where() keeps the negation from adding specificity, so the hover rule below can still override stripes */
+  &[data-striped]:where(:not([data-striped='even'])) tbody tr:nth-of-type(odd),
+  &[data-striped='even'] tbody tr:nth-of-type(even) {
+    background: var(--mantine-datatable-striped-color);
+  }
+
+  &[data-highlight-on-hover] tbody tr:hover {
+    background: var(--mantine-datatable-highlight-on-hover-color);
+  }
+
+  tbody tr:last-of-type {
+    border-bottom: 0;
+  }
+
+  tr:last-of-type:not(.mantine-datatable-empty-row) td {
+    border-bottom: var(--mantine-datatable-last-row-border-bottom);
+  }
+}
+
+.mantine-datatable-vertical-align-top td {
+  vertical-align: top;
+}
+
+.mantine-datatable-vertical-align-bottom td {
+  vertical-align: bottom;
+}
+
+.mantine-datatable-last-row-border-bottom-visible tr:last-of-type:not(.mantine-datatable-empty-row) td {
+  border-bottom: rem(1px) solid var(--mantine-datatable-row-border-color);
+}
+
+/* Column pinning: z-index layers via CSS custom property */
+td[data-pinned] {
+  z-index: var(--mantine-datatable-pinned-column-z-index, 2);
+}
+
+th[data-pinned] {
+  z-index: calc(var(--mantine-datatable-pinned-column-z-index, 2) + 1);
+}
+
+[data-pinned-shadow="left"]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  right: calc(-1 * var(--table-horizontal-spacing, var(--mantine-spacing-xs)));
+  width: var(--table-horizontal-spacing, var(--mantine-spacing-xs));
+  border-left: rem(1px) solid var(--mantine-datatable-row-border-color);
+  background: var(--mantine-datatable-shadow-background-left);
+  opacity: var(--mantine-datatable-left-shadow-opacity);
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+[data-pinned-shadow="right"]::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(-1 * var(--table-horizontal-spacing, var(--mantine-spacing-xs)));
+  width: var(--table-horizontal-spacing, var(--mantine-spacing-xs));
+  border-right: rem(1px) solid var(--mantine-datatable-row-border-color);
+  background: var(--mantine-datatable-shadow-background-right);
+  opacity: var(--mantine-datatable-right-shadow-opacity);
+  transition: opacity 0.2s;
+  pointer-events: none;
+}
+
+tr[data-selected] td[data-pinned] {
+  background: inherit;
+
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--mantine-datatable-selection-color);
+  }
+}
+
+th[data-pinned-shadow]::after,
+tr[data-with-row-border]:not(:last-of-type) td[data-pinned-shadow]::after {
+  top: rem(-1px);
+  bottom: rem(-1px);
+}
+
+tfoot th[data-pinned-shadow]::after {
+  top: rem(-1px);
+}

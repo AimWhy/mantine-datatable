@@ -1,0 +1,9 @@
+allowBuilds:
+  esbuild: true
+  sharp: true
+  unrs-resolver: true
+minimumReleaseAgeExclude:
+  - mantine-contextmenu@9.9.1
+permissions:
+  tsdown:
+    skills: true

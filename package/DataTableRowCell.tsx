@@ -1,85 +1,101 @@
-import { Box, createStyles, type Sx } from '@mantine/core';
-import type { CSSProperties, MouseEventHandler, ReactNode } from 'react';
+import { type MantineStyleProp, TableTd } from '@mantine/core';
+import clsx from 'clsx';
+import type { JSX } from 'react';
+import type { PinnedColumnInfo } from './hooks';
+import { useMediaQueryStringOrFunction } from './hooks';
 import type { DataTableColumn } from './types';
-import { getValueAtPath, useMediaQueryStringOrFunction } from './utils';
-
-const useStyles = createStyles({
-  withPointerCursor: {
-    cursor: 'pointer',
-  },
-  noWrap: {
-    whiteSpace: 'nowrap',
-  },
-  ellipsis: {
-    overflow: 'hidden',
-    textOverflow: 'ellipsis',
-  },
-});
+import {
+  CONTEXT_MENU_CURSOR,
+  ELLIPSIS,
+  NOWRAP,
+  POINTER_CURSOR,
+  TEXT_ALIGN_CENTER,
+  TEXT_ALIGN_LEFT,
+  TEXT_ALIGN_RIGHT,
+} from './utilityClasses';
+import { getColumnWidthStyle, getValueAtPath } from './utils';
 
 type DataTableRowCellProps<T> = {
-  className?: string;
-  sx?: Sx;
-  style?: CSSProperties;
+  className: string | undefined;
+  style: MantineStyleProp | undefined;
+  pinnedInfo: PinnedColumnInfo | undefined;
   record: T;
-  recordIndex: number;
-  defaultRender: ((record: T, index: number, accessor: string) => ReactNode) | undefined;
-  onClick?: MouseEventHandler<HTMLTableCellElement>;
+  index: number;
+  defaultRender:
+    | ((record: T, index: number, accessor: keyof T | (string & NonNullable<unknown>)) => React.ReactNode)
+    | undefined;
+  onClick: React.MouseEventHandler<HTMLTableCellElement> | undefined;
+  onDoubleClick: React.MouseEventHandler<HTMLTableCellElement> | undefined;
+  onContextMenu: React.MouseEventHandler<HTMLTableCellElement> | undefined;
 } & Pick<
   DataTableColumn<T>,
   | 'accessor'
   | 'visibleMediaQuery'
-  | 'textAlignment'
+  | 'textAlign'
   | 'width'
+  | 'maxWidth'
   | 'noWrap'
   | 'ellipsis'
   | 'render'
   | 'customCellAttributes'
 >;
 
-export default function DataTableRowCell<T>({
+export function DataTableRowCell<T>({
   className,
-  sx,
   style,
+  pinnedInfo,
   visibleMediaQuery,
   record,
-  recordIndex,
+  index,
   onClick,
+  onDoubleClick,
+  onContextMenu,
   noWrap,
   ellipsis,
-  textAlignment,
+  textAlign,
   width,
+  maxWidth,
   accessor,
   render,
   defaultRender,
   customCellAttributes,
-}: DataTableRowCellProps<T>) {
-  const { cx, classes } = useStyles();
+}: DataTableRowCellProps<T>): JSX.Element | null {
   if (!useMediaQueryStringOrFunction(visibleMediaQuery)) return null;
   return (
-    <Box
-      component="td"
-      className={cx(
-        { [classes.noWrap]: noWrap || ellipsis, [classes.ellipsis]: ellipsis, [classes.withPointerCursor]: onClick },
+    <TableTd
+      data-pinned={pinnedInfo?.position}
+      data-pinned-shadow={pinnedInfo?.isBoundary ? pinnedInfo.position : undefined}
+      className={clsx(
+        {
+          [NOWRAP]: noWrap || ellipsis,
+          [ELLIPSIS]: ellipsis,
+          [POINTER_CURSOR]: onClick || onDoubleClick,
+          [CONTEXT_MENU_CURSOR]: onContextMenu,
+          [TEXT_ALIGN_LEFT]: textAlign === 'left',
+          [TEXT_ALIGN_CENTER]: textAlign === 'center',
+          [TEXT_ALIGN_RIGHT]: textAlign === 'right',
+        },
         className
       )}
-      sx={[
-        {
-          width,
-          minWidth: width,
-          maxWidth: width,
-          textAlign: textAlignment,
+      style={[
+        getColumnWidthStyle(width, maxWidth, true, !!(noWrap || ellipsis)),
+        style,
+        pinnedInfo && {
+          position: 'sticky',
+          [pinnedInfo.position]: pinnedInfo.offset,
+          overflow: 'visible',
         },
-        sx,
       ]}
-      style={style}
       onClick={onClick}
-      {...customCellAttributes?.(record, recordIndex)}
+      onDoubleClick={onDoubleClick}
+      onContextMenu={onContextMenu}
+      {...customCellAttributes?.(record, index)}
     >
       {render
-        ? render(record, recordIndex)
+        ? render(record, index)
         : defaultRender
-        ? defaultRender(record, recordIndex, accessor)
-        : (getValueAtPath(record, accessor) as ReactNode)}
-    </Box>
+          ? defaultRender(record, index, accessor)
+          : (getValueAtPath(record, accessor) as React.ReactNode)}
+    </TableTd>
   );
 }
